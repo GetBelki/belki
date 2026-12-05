@@ -1047,14 +1047,15 @@ export async function enqueueEntityExtractionForSnapshot(
 }
 
 export async function reconcileEntityExtractionJobs(env: Env): Promise<number> {
+  // Visit eligible projects before walking their snapshot indexes.
   const missing = await env.CONTROL_DB.prepare(
     `SELECT snapshot.id, snapshot.workspace_id, snapshot.project_id,
       snapshot.tracked_query_id, snapshot.shard_id
-     FROM snapshot_index snapshot
-     JOIN projects project ON project.id = snapshot.project_id
-     JOIN tracked_queries query ON query.id = snapshot.tracked_query_id
+     FROM projects project
+     CROSS JOIN snapshot_index snapshot ON snapshot.project_id = project.id
      LEFT JOIN entity_extraction_jobs job
        ON job.snapshot_id = snapshot.id AND job.extractor_version = ?
+     CROSS JOIN tracked_queries query ON query.id = snapshot.tracked_query_id
      WHERE job.id IS NULL AND project.entity_extraction_enabled = 1
        AND project.deleted_at IS NULL AND project.archived_at IS NULL
        AND project.paused_at IS NULL AND query.deleted_at IS NULL

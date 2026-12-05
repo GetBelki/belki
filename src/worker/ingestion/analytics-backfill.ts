@@ -512,20 +512,19 @@ export async function backfillAnalyticsReadModel(
   await env.CONTROL_DB.prepare(
     `UPDATE analytics_read_model_projects
      SET status = 'pending', error_message = NULL, updated_at = ?
-     WHERE status = 'ready'
+     FROM projects project
+     WHERE analytics_read_model_projects.status = 'ready'
+       AND project.id = analytics_read_model_projects.project_id
        AND EXISTS(
          SELECT 1
          FROM snapshot_index snapshot
          LEFT JOIN analytics_snapshot_facts fact ON fact.snapshot_id = snapshot.id
-         WHERE snapshot.project_id = analytics_read_model_projects.project_id
+         WHERE snapshot.project_id = project.id
            AND (
              fact.snapshot_id IS NULL
              OR fact.related_query_signal_counts_indexed_at IS NULL
              OR fact.related_query_signal_counts_version < ${RELATED_QUERY_SIGNAL_COUNTS_VERSION}
-             OR fact.brand_metrics_revision != (
-               SELECT brand_metrics_revision FROM projects
-               WHERE id = snapshot.project_id
-             )
+             OR fact.brand_metrics_revision != project.brand_metrics_revision
              OR (
                snapshot.tracking_source IN ('chatgpt', 'gemini', 'perplexity')
                AND fact.fan_out_telemetry_indexed_at IS NULL
